@@ -6,6 +6,7 @@ import {
   convertToLlm,
   createCodingTools,
   createReadOnlyTools,
+  getMarkdownTheme,
   getSelectListTheme,
   type ModelRegistry,
   type SessionManager,
@@ -137,7 +138,9 @@ export class SideChatOverlay implements Component, Focusable {
     } as ConstructorParameters<typeof Agent>[0]);
 
     this.agent.subscribe((e) => this.handleAgentEvent(e));
-    this.messages = new SideChatMessages(theme, 20);
+    // Markdown matches the main pane; runtimes without getMarkdownTheme fall back to plain text.
+    const markdownTheme = typeof getMarkdownTheme === "function" ? getMarkdownTheme() : undefined;
+    this.messages = new SideChatMessages(theme, 20, markdownTheme);
     this.messages.setMessages(forkedMessages);
     const editorTheme = { borderColor: (t: string) => theme.fg("borderMuted", t), selectList: getSelectListTheme() };
     // OMP's select-list theme carries symbols and its Editor takes only a complete theme.
