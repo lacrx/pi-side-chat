@@ -38,6 +38,35 @@ test("framing message is sent to the agent but not rendered as a chat bubble", (
   assert.match(rendered, /latest side question/);
 });
 
+test("forked main context collapses behind one marker line and Ctrl+O expands it", () => {
+  const messages = new SideChatMessages(theme as never, 20);
+  messages.setForkedCount(2);
+  messages.setMessages([
+    { role: "user", content: "main question", timestamp: 1 },
+    { role: "user", content: "main follow-up", timestamp: 2 },
+    markFramingMessage({ role: "user", content: "reference only", timestamp: 3 }),
+    { role: "user", content: "side question", timestamp: 4 },
+  ]);
+
+  const collapsed = messages.render(80).join("\n");
+  assert.match(collapsed, /▸ Forked from main · 2 messages \(Ctrl\+O show\)/);
+  assert.doesNotMatch(collapsed, /main question|main follow-up|reference only/);
+  assert.match(collapsed, /side question/);
+
+  assert.equal(messages.handleInput("\x0f"), true);
+  const expanded = messages.render(80).join("\n");
+  assert.match(expanded, /▾ Forked from main · 2 messages \(Ctrl\+O hide\)/);
+  assert.match(expanded, /main question[\s\S]*main follow-up[\s\S]*side question/);
+  assert.doesNotMatch(expanded, /reference only/);
+});
+
+test("no marker and Ctrl+O passes through when nothing was forked", () => {
+  const messages = new SideChatMessages(theme as never, 20);
+  messages.setMessages([{ role: "user", content: "side question", timestamp: 1 }]);
+  assert.doesNotMatch(messages.render(80).join("\n"), /Forked from main/);
+  assert.equal(messages.handleInput("\x0f"), false);
+});
+
 test("assistant markdown renders through the markdown theme instead of raw syntax", () => {
   const id = (t: string) => t;
   const mdTheme = {
