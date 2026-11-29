@@ -1,6 +1,19 @@
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import type { FileActivityTracker } from "./file-activity-tracker.ts";
 
+// Extension tools the side chat may use. Everything else (subagent, codemode, todo,
+// contact_supervisor, ...) launches work or changes shared state, so it stays with main.
+export const SIDE_CHAT_EXTENSION_TOOLS = new Set([
+  "web_search",
+  "fetch_content",
+  "get_search_content",
+  "source_check",
+]);
+
+export function filterSideChatExtensionTools<T extends { name: string }>(tools: T[]): T[] {
+  return tools.filter((tool) => SIDE_CHAT_EXTENSION_TOOLS.has(tool.name));
+}
+
 export function wrapToolsWithOverlapDetection(
   tools: AgentTool[],
   tracker: FileActivityTracker,

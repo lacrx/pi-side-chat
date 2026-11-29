@@ -98,10 +98,10 @@ test("extension updates the live overlay options object in place", async () => {
         options.onHandle(handle);
 
         assert.deepEqual(originalOptions, {
-          width: "85%",
-          maxHeight: "35%",
-          anchor: "top-center",
-          margin: { top: 1, left: 2, right: 2 },
+          width: "48%",
+          maxHeight: "100%",
+          anchor: "top-right",
+          margin: 0,
           nonCapturing: true,
         });
 
@@ -118,10 +118,10 @@ test("extension updates the live overlay options object in place", async () => {
         fullscreenShortcut.handler(context);
         assert.equal(options.overlayOptions, originalOptions);
         assert.deepEqual(originalOptions, {
-          width: "85%",
-          maxHeight: "35%",
-          anchor: "top-center",
-          margin: { top: 1, left: 2, right: 2 },
+          width: "48%",
+          maxHeight: "100%",
+          anchor: "top-right",
+          margin: 0,
           nonCapturing: true,
         });
         assert.equal(focusCalls, 1);

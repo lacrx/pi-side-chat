@@ -7,8 +7,8 @@ import {
 } from "../side-chat-layout.ts";
 
 const cases: Array<{ mode: DisplayMode; rows: number; editorLines: number; expected: number }> = [
-  { mode: "compact", rows: 40, editorLines: 1, expected: 6 },
-  { mode: "compact", rows: 40, editorLines: 4, expected: 3 },
+  { mode: "compact", rows: 40, editorLines: 1, expected: 32 },
+  { mode: "compact", rows: 40, editorLines: 4, expected: 29 },
   { mode: "fullscreen", rows: 40, editorLines: 1, expected: 32 },
   { mode: "fullscreen", rows: 40, editorLines: 4, expected: 29 },
   { mode: "compact", rows: 10, editorLines: 4, expected: 3 },
@@ -26,10 +26,10 @@ test("display options toggle from compact to fullscreen and back", () => {
   const fullscreen = getOverlayOptions("fullscreen");
 
   assert.deepEqual(compact, {
-    width: "85%",
-    maxHeight: "35%",
-    anchor: "top-center",
-    margin: { top: 1, left: 2, right: 2 },
+    width: "48%",
+    maxHeight: "100%",
+    anchor: "top-right",
+    margin: 0,
     nonCapturing: true,
   });
   assert.deepEqual(fullscreen, {

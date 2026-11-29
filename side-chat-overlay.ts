@@ -12,7 +12,7 @@ import {
   type Theme,
 } from "@mariozechner/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
-import { Editor, Key, matchesKey, truncateToWidth, visibleWidth, type Component, type Focusable, type TUI } from "@mariozechner/pi-tui";
+import { Editor, Key, matchesKey, truncateToWidth, visibleWidth, type Component, type Focusable, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from "@mariozechner/pi-tui";
 import type { FileActivityTracker } from "./file-activity-tracker.ts";
 import { forkSurgery } from "./fork-surgery.ts";
 import { getMaxMessageLines, type DisplayMode } from "./side-chat-layout.ts";
@@ -54,6 +54,8 @@ Use \`peek_main\` to see main's activity when user asks about progress or you ne
 Use \`peek_main({ since_fork: true })\` for activity since side chat opened.
 
 The copied main context is reference only. Do not continue its pending user request, tool call, reasoning, edits, or unfinished answer. Answer the latest user message in this side chat.
+
+Your tools are limited to the ones actually listed for you: reading files, web lookups, and peek_main (plus write/edit/bash only if the user has switched to edit mode with Ctrl+T). Do not offer to do anything your listed tools cannot do. Tools named in the copied context (subagent, codemode, todo, contact_supervisor) are not available here; never try to call them. You cannot launch agents, run background work, or send anything to main. If the user asks you to act ("go", "do it", "go for it"), say plainly that the instruction has to be typed in the main editor, and give them the exact text to paste.
 
 Be concise - this is for quick questions. If user wants something main is doing, suggest waiting.`;
 
@@ -363,6 +365,14 @@ export class SideChatOverlay implements Component, Focusable {
     this.displayMode = this.displayMode === "compact" ? "fullscreen" : "compact";
     this.options.onDisplayModeChange(this.displayMode);
     this.options.tui.requestRender();
+  }
+
+  // Wheel over the overlay scrolls the transcript, focused or not, so the main view
+  // underneath does not scroll instead. Other mouse events fall through.
+  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    if (event.type !== "wheel" || !event.wheelDelta) return undefined;
+    this.messages.scrollBy(-event.wheelDelta);
+    return { handled: true, render: true };
   }
 
   handleInput(data: string): void {

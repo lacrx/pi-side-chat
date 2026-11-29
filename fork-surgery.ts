@@ -22,7 +22,10 @@ export function forkSurgery(messages: AgentMessage[], forkTimestamp = Date.now()
     break;
   }
 
-  const carryStart = start > 0 && messages[start - 1].role === "user" ? start - 1 : start;
+  // Drop the main lane's in-flight user turn, unless it is the first message: providers
+  // (Anthropic, Claude Code) reject a conversation that opens with an assistant turn.
+  const hasEarlierUser = messages.slice(0, Math.max(0, start - 1)).some((message) => message.role === "user");
+  const carryStart = hasEarlierUser && messages[start - 1]?.role === "user" ? start - 1 : start;
   const region = messages.slice(start, end);
   const cut = end < messages.length || carryStart < start;
   if (!cut && region.length === 0) return messages;

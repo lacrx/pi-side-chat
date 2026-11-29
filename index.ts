@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { FileActivityTracker } from "./file-activity-tracker.ts";
 import { getOverlayOptions } from "./side-chat-layout.ts";
 import { SideChatOverlay, type ForkContext } from "./side-chat-overlay.ts";
-import { extractWritePaths } from "./tool-wrapper.ts";
+import { extractWritePaths, filterSideChatExtensionTools } from "./tool-wrapper.ts";
 
 // Patch to capture the runner instance for extension tool access in side chat.
 let capturedRunner: ExtensionRunner | null = null;
@@ -19,7 +19,10 @@ ExtensionRunner.prototype.getAllRegisteredTools = function () {
 
 function getExtensionAgentTools(): AgentTool[] {
   if (!capturedRunner) return [];
-  return capturedRunner.getAllRegisteredTools().map((rt): AgentTool => {
+  const allowed = filterSideChatExtensionTools(
+    capturedRunner.getAllRegisteredTools().map((rt) => ({ name: rt.definition.name, rt })),
+  ).map(({ rt }) => rt);
+  return allowed.map((rt): AgentTool => {
     const { definition } = rt;
     return {
       name: definition.name,

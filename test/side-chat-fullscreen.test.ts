@@ -119,7 +119,7 @@ test("fullscreen toggle preserves live overlay state and consumes its key", () =
   assert.equal(state.renderRequests, 2);
 
   const compactLines = state.overlay.render(120);
-  assert.equal(compactLines.length, 14);
+  assert.equal(compactLines.length, 40);
   assert.match(compactLines.join("\n"), /Alt\+Shift\+M fullscreen/);
   assert.ok(compactLines.every((line) => visibleWidth(line) <= 120));
 });
@@ -127,7 +127,7 @@ test("fullscreen toggle preserves live overlay state and consumes its key", () =
 test("resize recalculates both display modes without exceeding width", () => {
   const state = createOverlay(24);
 
-  assert.equal(state.overlay.render(80).length, 13);
+  assert.equal(state.overlay.render(80).length, 24);
   state.overlay.handleInput("\x1b[77;4u");
   assert.equal(state.overlay.render(80).length, 24);
 
@@ -152,4 +152,32 @@ test("fullscreen stays within terminals shorter than its fixed chrome", () => {
   state.overlay.handleInput("\x1b[77;4u");
 
   assert.equal(state.overlay.render(80).length, 5);
+});
+
+test("mouse wheel scrolls the transcript and ignores other mouse events", () => {
+  const state = createOverlay(20);
+  const privateState = internals(state.overlay);
+  privateState.messages.setMessages(Array.from({ length: 30 }, (_, index) => ({
+    role: "user",
+    content: `message ${index}`,
+    timestamp: index,
+  })));
+  state.overlay.render(80);
+  const wheel = (wheelDelta: number) => state.overlay.handleMouse({
+    type: "wheel", button: "none", x: 1, y: 1, screenX: 1, screenY: 1,
+    width: 80, height: 20, shift: false, alt: false, ctrl: false, wheelDelta,
+  });
+
+  assert.deepEqual(wheel(-3), { handled: true, render: true });
+  assert.equal(privateState.messages.scrollOffset, 3);
+  wheel(1);
+  assert.equal(privateState.messages.scrollOffset, 2);
+  wheel(10);
+  assert.equal(privateState.messages.scrollOffset, 0);
+  wheel(-1000);
+  assert.ok(privateState.messages.scrollOffset > 0 && privateState.messages.scrollOffset < 60);
+  assert.equal(state.overlay.handleMouse({
+    type: "click", button: "left", x: 1, y: 1, screenX: 1, screenY: 1,
+    width: 80, height: 20, shift: false, alt: false, ctrl: false,
+  }), undefined);
 });

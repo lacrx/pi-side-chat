@@ -17,10 +17,10 @@ export function getOverlayOptions(mode: DisplayMode): OverlayOptions {
   }
 
   return {
-    width: "85%",
-    maxHeight: "35%",
-    anchor: "top-center",
-    margin: { top: 1, left: 2, right: 2 },
+    width: "48%",
+    maxHeight: "100%",
+    anchor: "top-right",
+    margin: 0,
     nonCapturing: true,
   };
 }
@@ -32,7 +32,7 @@ export function getMaxMessageLines(
 ): number {
   const targetHeight = mode === "fullscreen"
     ? terminalRows
-    : Math.floor(terminalRows * 0.35);
+    : terminalRows;
 
   const minimum = mode === "fullscreen" ? 0 : MIN_COMPACT_MESSAGE_LINES;
   return Math.max(minimum, targetHeight - editorLines - FIXED_CHROME_LINES);
