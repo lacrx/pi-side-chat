@@ -15,6 +15,9 @@ export function isFramingMessage(message: AgentMessage): boolean {
 
 export class SideChatMessages implements Component {
   private messages: AgentMessage[] = [];
+  // The first forkedCount messages are copied main context: collapsed behind one marker line.
+  private forkedCount = 0;
+  private forkedExpanded = false;
   private streamingContent = "";
   private errorContent = "";
   private toolStatus = "";
@@ -35,6 +38,10 @@ export class SideChatMessages implements Component {
   setMessages(messages: AgentMessage[]) {
     this.messages = messages;
     this.scrollOffset = 0;
+  }
+
+  setForkedCount(count: number) {
+    this.forkedCount = count;
   }
 
   setStreamingContent(content: string) {
@@ -59,8 +66,16 @@ export class SideChatMessages implements Component {
   render(width: number): string[] {
     const lines: string[] = [];
 
-    for (const msg of this.messages) {
+    const forked = Math.min(this.forkedCount, this.messages.length);
+    if (forked > 0) {
+      const arrow = this.forkedExpanded ? "▾" : "▸";
+      const action = this.forkedExpanded ? "hide" : "show";
+      lines.push(...wrapTextWithAnsi(this.theme.fg("dim", `${arrow} Forked from main · ${forked} message${forked === 1 ? "" : "s"} (Ctrl+O ${action})`), width), "");
+    }
+
+    for (const [index, msg] of this.messages.entries()) {
       if (isFramingMessage(msg)) continue;
+      if (index < forked && !this.forkedExpanded) continue;
       const messageLines = this.renderMessage(msg, width);
       if (messageLines.length) {
         lines.push(...messageLines, "");
@@ -140,6 +155,11 @@ export class SideChatMessages implements Component {
   }
 
   handleInput(data: string): boolean {
+    if (this.forkedCount > 0 && matchesKey(data, Key.ctrl("o"))) {
+      this.forkedExpanded = !this.forkedExpanded;
+      this.scrollOffset = 0;
+      return true;
+    }
     if (matchesKey(data, Key.pageUp) || matchesKey(data, Key.shift("up"))) {
       this.scrollBy(5);
       return true;

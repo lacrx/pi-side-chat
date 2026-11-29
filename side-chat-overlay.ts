@@ -23,6 +23,8 @@ import { wrapToolsWithOverlapDetection } from "./tool-wrapper.ts";
 export interface ForkContext {
   messages: AgentMessage[];
   restored?: boolean;
+  /** Leading messages of a restored chat that were copied from main. */
+  forkedCount?: number;
   model: Model<any>;
   systemPrompt: string;
   thinkingLevel: ThinkingLevel;
@@ -42,7 +44,7 @@ interface SideChatOverlayOptions {
   onDisplayModeChange: (mode: DisplayMode) => void;
   onOverlapWarning: (path: string) => Promise<boolean>;
   onUnfocus: () => void;
-  onClose: (action: "close" | "refork" | "clear", messages: AgentMessage[]) => void;
+  onClose: (action: "close" | "refork" | "clear", messages: AgentMessage[], forkedCount: number) => void;
 }
 
 const SIDE_CHAT_PROMPT = `
@@ -80,6 +82,7 @@ export class SideChatOverlay implements Component, Focusable {
   private _focused = true;
   private disposed = false;
   private forkLeafId: string | null;
+  private forkedCount: number;
   private peekMainTool: AgentTool;
   private spinnerInterval: NodeJS.Timeout | null = null;
   private spinnerFrame = 0;
@@ -99,6 +102,7 @@ export class SideChatOverlay implements Component, Focusable {
         content: "The preceding messages are copied main-session context for reference only. Answer the latest side-chat user message; do not resume the main lane's pending work.",
         timestamp: Date.now(),
       });
+    this.forkedCount = forkContext.restored ? (forkContext.forkedCount ?? 0) : forkedMessages.length;
     const initialTools = createReadOnlyTools(forkContext.cwd);
 
     this.forkLeafId = sessionManager.getLeafId();
@@ -141,6 +145,7 @@ export class SideChatOverlay implements Component, Focusable {
     // Markdown matches the main pane; runtimes without getMarkdownTheme fall back to plain text.
     const markdownTheme = typeof getMarkdownTheme === "function" ? getMarkdownTheme() : undefined;
     this.messages = new SideChatMessages(theme, 20, markdownTheme);
+    this.messages.setForkedCount(this.forkedCount);
     this.messages.setMessages(forkedMessages);
     const editorTheme = { borderColor: (t: string) => theme.fg("borderMuted", t), selectList: getSelectListTheme() };
     // OMP's select-list theme carries symbols and its Editor takes only a complete theme.
@@ -414,7 +419,7 @@ export class SideChatOverlay implements Component, Focusable {
     this.stopSpinner();
     const messages = this.agent.state.messages.filter((message) => !isFramingMessage(message));
     this.agent.abort();
-    this.options.onClose(action, messages);
+    this.options.onClose(action, messages, this.forkedCount);
   }
 
   invalidate() {

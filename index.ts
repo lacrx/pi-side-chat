@@ -107,6 +107,7 @@ export default function sideChatExtension(pi: ExtensionAPI) {
   let activeOverlay: SideChatOverlay | null = null;
   let overlayFocus: OverlayFocus | null = null;
   let lastMessages: AgentMessage[] | null = null;
+  let lastForkedCount = 0;
 
   pi.on("tool_execution_start", (event, ctx) => {
     if (["write", "edit", "bash"].includes(event.toolName)) {
@@ -137,6 +138,7 @@ export default function sideChatExtension(pi: ExtensionAPI) {
     const forkContext: ForkContext = {
       messages: clear ? [] : (lastMessages ?? sessionContext.messages),
       restored: !clear && lastMessages !== null,
+      forkedCount: lastForkedCount,
       model: ctx.model,
       systemPrompt: ctx.getSystemPrompt(),
       thinkingLevel: pi.getThinkingLevel(),
@@ -175,8 +177,9 @@ export default function sideChatExtension(pi: ExtensionAPI) {
             },
             onOverlapWarning: (path) => showOverlapWarning(ctx.ui, path),
             onUnfocus: () => overlayFocus?.unfocus(),
-            onClose: (action, messages) => {
+            onClose: (action, messages, forkedCount) => {
               lastMessages = action === "close" ? messages : null;
+              lastForkedCount = action === "close" ? forkedCount : 0;
               activeOverlay = null;
               overlayFocus = null;
               done(action);
