@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@mariozechner/pi-agent-core";
-import { Key, matchesKey, wrapTextWithAnsi, type Component } from "@mariozechner/pi-tui";
+import { Key, Markdown, matchesKey, wrapTextWithAnsi, type Component, type MarkdownTheme } from "@mariozechner/pi-tui";
 import type { Theme } from "@mariozechner/pi-coding-agent";
 
 const FRAMING_MESSAGE = Symbol("side-chat-framing");
@@ -20,8 +20,17 @@ export class SideChatMessages implements Component {
   private toolStatus = "";
   private scrollOffset = 0;
   private totalLines = 0;
+  private markdownCache = new WeakMap<AgentMessage, Markdown>();
+  private streamingMarkdown?: Markdown;
 
-  constructor(private theme: Theme, private maxVisibleLines: number) {}
+  constructor(private theme: Theme, private maxVisibleLines: number, private markdownTheme?: MarkdownTheme) {}
+
+  /** Assistant text as themed Markdown, or plain wrapped text when no Markdown theme was given. */
+  private renderAssistantText(text: string, width: number, md?: Markdown): string[] {
+    if (!this.markdownTheme || !md) return wrapTextWithAnsi(this.theme.fg("text", text), width);
+    md.setText(text);
+    return [...md.render(width)];
+  }
 
   setMessages(messages: AgentMessage[]) {
     this.messages = messages;
@@ -61,12 +70,13 @@ export class SideChatMessages implements Component {
     if (this.errorContent) {
       lines.push(...wrapTextWithAnsi(this.theme.fg("error", "[Error]: ") + this.errorContent, width));
     } else if (this.streamingContent) {
-      lines.push(...wrapTextWithAnsi(this.theme.fg("text", "[Assistant]: ") + this.streamingContent + "▌", width));
+      if (this.markdownTheme) this.streamingMarkdown ??= new Markdown("", 0, 0, this.markdownTheme);
+      lines.push(...this.renderAssistantText(this.streamingContent + "▌", width, this.streamingMarkdown));
     }
 
     if (this.toolStatus) {
       if (lines.length) lines.push("");
-      lines.push(...wrapTextWithAnsi(this.theme.fg("muted", `[Tool]: ${this.toolStatus}`), width));
+      lines.push(...wrapTextWithAnsi(this.theme.fg("warning", "● ") + this.theme.fg("muted", this.toolStatus), width));
     }
 
     this.totalLines = lines.length;
@@ -80,12 +90,19 @@ export class SideChatMessages implements Component {
 
     if (msg.role === "user") {
       const content = typeof msg.content === "string" ? msg.content : msg.content.map((b) => b.type === "text" ? b.text : "[image]").join("");
-      return wrapTextWithAnsi(theme.fg("accent", "[You]: ") + content, width);
+      return wrapTextWithAnsi(theme.fg("accent", "❯ ") + theme.fg("text", content), width);
     }
 
     if (msg.role === "assistant") {
       const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
-      if (text) return wrapTextWithAnsi(theme.fg("text", "[Assistant]: ") + text, width);
+      if (text) {
+        let md = this.markdownCache.get(msg);
+        if (!md && this.markdownTheme) {
+          md = new Markdown("", 0, 0, this.markdownTheme);
+          this.markdownCache.set(msg, md);
+        }
+        return this.renderAssistantText(text, width, md);
+      }
       if ("errorMessage" in msg && msg.errorMessage) {
         return wrapTextWithAnsi(theme.fg("error", "[Error]: ") + String(msg.errorMessage), width);
       }
@@ -95,7 +112,9 @@ export class SideChatMessages implements Component {
     if (msg.role === "toolResult") {
       const fullText = msg.content[0]?.type === "text" ? msg.content[0].text : "";
       const preview = fullText.slice(0, 100);
-      return wrapTextWithAnsi(theme.fg("muted", `[${msg.toolName}]: ${preview}${fullText.length > 100 ? "..." : ""}`), width);
+      const mark = msg.isError ? theme.fg("error", "✗ ") : theme.fg("success", "✓ ");
+      const firstLine = preview.split("\n")[0];
+      return wrapTextWithAnsi(mark + theme.fg("accent", msg.toolName) + " " + theme.fg("dim", `${firstLine}${fullText.length > firstLine.length ? "..." : ""}`), width);
     }
 
     if (msg.role === "branchSummary" || msg.role === "compactionSummary") {

@@ -37,3 +37,20 @@ test("framing message is sent to the agent but not rendered as a chat bubble", (
   assert.doesNotMatch(rendered, /reference only/);
   assert.match(rendered, /latest side question/);
 });
+
+test("assistant markdown renders through the markdown theme instead of raw syntax", () => {
+  const id = (t: string) => t;
+  const mdTheme = {
+    heading: id, link: id, linkUrl: id, code: (t: string) => `<code>${t}</code>`, codeBlock: id, codeBlockBorder: id,
+    quote: id, quoteBorder: id, hr: id, listBullet: id, bold: (t: string) => `<b>${t}</b>`, italic: id,
+    strikethrough: id, underline: id,
+  };
+  const messages = new SideChatMessages(theme as never, 20, mdTheme);
+  messages.setMessages([
+    { role: "assistant", content: [{ type: "text", text: "- **New:** see `data.ca.gov`" }], timestamp: 1 } as never,
+  ]);
+  const rendered = messages.render(60).join("\n");
+  assert.match(rendered, /<b>New:<\/b>/);
+  assert.match(rendered, /<code>data\.ca\.gov<\/code>/);
+  assert.doesNotMatch(rendered, /\*\*|\[Assistant\]/);
+});
