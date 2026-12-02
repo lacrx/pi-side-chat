@@ -21,6 +21,7 @@ export class SideChatMessages implements Component {
   private streamingContent = "";
   private errorContent = "";
   private toolStatus = "";
+  private toolStatusDot = true;
   private scrollOffset = 0;
   private totalLines = 0;
   private markdownCache = new WeakMap<AgentMessage, Markdown>();
@@ -54,8 +55,10 @@ export class SideChatMessages implements Component {
     if (content) this.streamingContent = "";
   }
 
-  setToolStatus(status: string) {
+  /** dot=false drops the leading orange dot, for a status that carries its own spinner. */
+  setToolStatus(status: string, dot = true) {
     this.toolStatus = status;
+    this.toolStatusDot = dot;
   }
 
   setMaxVisibleLines(max: number) {
@@ -91,7 +94,7 @@ export class SideChatMessages implements Component {
 
     if (this.toolStatus) {
       if (lines.length) lines.push("");
-      lines.push(...wrapTextWithAnsi(this.theme.fg("warning", "● ") + this.theme.fg("muted", this.toolStatus), width));
+      lines.push(...wrapTextWithAnsi((this.toolStatusDot ? this.theme.fg("warning", "● ") : "") + this.theme.fg("muted", this.toolStatus), width));
     }
 
     this.totalLines = lines.length;

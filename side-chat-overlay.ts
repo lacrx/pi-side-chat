@@ -214,11 +214,11 @@ export class SideChatOverlay implements Component, Focusable {
   private startSpinner() {
     this.stopSpinner();
     this.spinnerFrame = 0;
-    this.messages.setToolStatus(`${SPINNER[0]} Working...`);
+    this.messages.setToolStatus(`${SPINNER[0]} Working...`, false);
     this.options.tui.requestRender();
     this.spinnerInterval = setInterval(() => {
       this.spinnerFrame = (this.spinnerFrame + 1) % SPINNER.length;
-      this.messages.setToolStatus(`${SPINNER[this.spinnerFrame]} Working...`);
+      this.messages.setToolStatus(`${SPINNER[this.spinnerFrame]} Working...`, false);
       this.options.tui.requestRender();
     }, 80);
   }
