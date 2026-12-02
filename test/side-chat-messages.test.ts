@@ -83,3 +83,11 @@ test("assistant markdown renders through the markdown theme instead of raw synta
   assert.match(rendered, /<code>data\.ca\.gov<\/code>/);
   assert.doesNotMatch(rendered, /\*\*|\[Assistant\]/);
 });
+
+test("spinner status drops the dot; tool status keeps it", () => {
+  const messages = new SideChatMessages(theme as never, 10);
+  messages.setToolStatus("⠋ Working...", false);
+  assert.doesNotMatch(messages.render(40).join("\n"), /●/);
+  messages.setToolStatus("Running bash...");
+  assert.match(messages.render(40).join("\n"), /● Running bash/);
+});
