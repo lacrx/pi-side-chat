@@ -23,11 +23,11 @@ Open side chat with `Alt+/` or `/side`. Ask a question and press `Enter`.
 
 Press `Esc` to close it. Reopen with `Alt+/` to continue where you left off.
 
-**Toggle focus** — `Alt+/` switches between the side chat and main editor without closing the overlay.
+**Toggle focus** — `Alt+/` switches between the side chat and main editor without closing the panel.
 
 **Toggle mode** — `Ctrl+T` switches between read-only and edit mode.
 
-**Toggle fullscreen** — `Alt+Shift+M` expands the open side chat to the terminal bounds. Press it again to restore the compact overlay. The conversation, draft, focus, and scroll position remain in place.
+**Toggle fullscreen** — `Alt+Shift+M` expands the docked panel to nearly the full terminal height, leaving pi's editor and footer visible. Press it again to restore the compact panel. The conversation, draft, focus, and scroll position remain in place.
 
 **Start fresh** — `Alt+R` re-forks from the latest main context. `Alt+N` starts a blank conversation.
 
@@ -53,7 +53,7 @@ What is the main agent doing right now?
 What changed since I opened this side chat?
 ```
 
-**Non-capturing overlay** — Leave it visible and switch focus back to the main editor. Compact mode opens at the top of the screen so the main editor stays visible underneath. Fullscreen mode uses the available terminal width and height for long answers and scrollback.
+**Docked panel** — The side chat docks above the main editor at full width and a third of the terminal height. A rounded frame on a tinted background marks it. It pushes the main transcript up instead of covering it. Leave it visible and switch focus back to the main editor. Fullscreen mode grows the same panel for long answers and scrollback.
 
 ## Controls
 
@@ -109,7 +109,7 @@ OMP supplies the Pi host packages, so Pi need not be installed. Shortcut setting
 
 ## How It Works
 
-The extension clones the current session context, creates a separate agent instance with all extension-registered tools, and renders it in a TUI overlay. Compact and fullscreen modes resize that same component and agent in place. Closing saves the conversation in memory so reopening restores it.
+The extension clones the current session context and creates a separate agent with all extension-registered tools. It renders that agent as a widget above the main editor. Compact and fullscreen modes resize that same component and agent in place. Closing saves the conversation in memory so reopening restores it.
 
 Main-agent tool execution events are tracked to maintain a set of written file paths. In edit mode, write-capable tools are wrapped to warn before touching those paths.
 
@@ -118,7 +118,6 @@ Main-agent tool execution events are tracked to maintain a set of written file p
 ## Limitations
 
 - One side chat at a time
-- Won't open on top of another visible overlay
 - Does not merge messages back into the main thread
 - Bash overlap detection is heuristic — catches common write patterns, not all
 - `peek_main` is on-demand, not live

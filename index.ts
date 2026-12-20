@@ -1,11 +1,10 @@
 import type { AgentMessage, AgentTool } from "@mariozechner/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@mariozechner/pi-coding-agent";
-import type { Component, OverlayHandle, TUI } from "@mariozechner/pi-tui";
+import type { Component, TUI } from "@mariozechner/pi-tui";
 import { buildSessionContext, ExtensionRunner, getAgentDir } from "@mariozechner/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FileActivityTracker } from "./file-activity-tracker.ts";
-import { getOverlayOptions } from "./side-chat-layout.ts";
 import { SideChatOverlay, type ForkContext } from "./side-chat-overlay.ts";
 import { extractWritePaths, filterSideChatExtensionTools } from "./tool-wrapper.ts";
 
@@ -37,47 +36,33 @@ function getExtensionAgentTools(): AgentTool[] {
 
 const DEFAULT_SHORTCUT = "alt+/";
 const DEFAULT_FULLSCREEN_SHORTCUT = "alt+shift+m";
-const OVERLAY_BLOCKED_ERROR = "PI_SIDE_CHAT_OVERLAY_BLOCKED";
+const WIDGET_KEY = "pi-side-chat";
 
-type OverlayFocus = Pick<OverlayHandle, "focus" | "unfocus" | "isFocused">;
-// OMP exposes the focused component on the TUI instead of focus methods on the overlay handle.
-type FocusTUI = TUI & { getFocused?: () => Component | null };
+interface PanelFocus {
+  focus(): void;
+  unfocus(): void;
+  isFocused(): boolean;
+}
+// Pi names the focus getter getFocusedComponent; OMP names it getFocused.
+type FocusTUI = TUI & { getFocused?: () => Component | null; getFocusedComponent?: () => Component | null };
 
-function hasHandleFocus(handle: Partial<OverlayFocus>): handle is OverlayFocus {
-  return typeof handle.focus === "function"
-    && typeof handle.unfocus === "function"
-    && typeof handle.isFocused === "function";
+function currentFocus(tui: FocusTUI): Component | null {
+  return tui.getFocusedComponent?.() ?? tui.getFocused?.() ?? null;
 }
 
-function getOverlayFocus(
-  handle: OverlayHandle,
-  tui: FocusTUI,
-  overlay: SideChatOverlay,
-  parent: Component | null,
-): OverlayFocus {
-  // Pi: keep using the host's overlay handle unchanged.
-  if (hasHandleFocus(handle)) return handle;
-  if (typeof tui.getFocused !== "function") {
-    throw new Error("Side chat needs overlay handle focus methods or tui.getFocused()");
-  }
-
-  // OMP only lets focus leave a visible overlay for targets the overlay claims.
-  // Claim the component that was focused before the side chat opened so it can
-  // be refocused while the side chat stays visible.
-  Object.assign(overlay, {
-    ownsOverlayFocusTarget: (component: Component | null) => component === parent,
-  });
-  const getFocused = tui.getFocused.bind(tui);
+// The panel is an ordinary widget in pi's input dock, so focus moves between it and
+// the editor that was focused when it opened, with no overlay focus rules involved.
+function getPanelFocus(tui: FocusTUI, panel: SideChatOverlay, parent: Component | null): PanelFocus {
   return {
     focus: () => {
-      tui.setFocus(overlay);
+      tui.setFocus(panel);
       tui.requestRender();
     },
     unfocus: () => {
       tui.setFocus(parent);
       tui.requestRender();
     },
-    isFocused: () => getFocused() === overlay,
+    isFocused: () => currentFocus(tui) === panel,
   };
 }
 
@@ -105,7 +90,7 @@ export default function sideChatExtension(pi: ExtensionAPI) {
   const config = loadConfig();
   const tracker = new FileActivityTracker();
   let activeOverlay: SideChatOverlay | null = null;
-  let overlayFocus: OverlayFocus | null = null;
+  let overlayFocus: PanelFocus | null = null;
   let lastMessages: AgentMessage[] | null = null;
   let lastForkedCount = 0;
 
@@ -145,68 +130,38 @@ export default function sideChatExtension(pi: ExtensionAPI) {
       cwd: ctx.cwd,
       extensionTools: getExtensionAgentTools(),
     };
-    const overlayOptions = getOverlayOptions("compact");
-    let overlayTui: FocusTUI | null = null;
-    let parentFocus: Component | null = null;
-
-    try {
-      const action = await ctx.ui.custom<"close" | "refork" | "clear">(
-        (tui, theme, _keybindings, done) => {
-          if (tui.hasOverlay()) {
-            setTimeout(() => {
-              ctx.ui.notify("Close or background the current overlay first", "warning");
-            }, 0);
-            throw new Error(OVERLAY_BLOCKED_ERROR);
-          }
-
-          overlayTui = tui;
-          // Capture before the overlay exists so OMP can hand focus back to it.
-          parentFocus = overlayTui.getFocused?.() ?? null;
-          activeOverlay = new SideChatOverlay({
-            tui,
-            theme,
-            forkContext,
-            tracker,
-            modelRegistry: ctx.modelRegistry,
-            sessionManager: ctx.sessionManager,
-            shortcut: config.shortcut,
-            fullscreenShortcut: config.fullscreenShortcut,
-            onDisplayModeChange: (mode) => {
-              // pi-tui retains this object and reads its fields on each render.
-              Object.assign(overlayOptions, getOverlayOptions(mode));
-            },
-            onOverlapWarning: (path) => showOverlapWarning(ctx.ui, path),
-            onUnfocus: () => overlayFocus?.unfocus(),
-            onClose: (action, messages, forkedCount) => {
-              lastMessages = action === "close" ? messages : null;
-              lastForkedCount = action === "close" ? forkedCount : 0;
-              activeOverlay = null;
-              overlayFocus = null;
-              done(action);
-            },
-          });
-          return activeOverlay;
+    // Docked above the editor, the panel takes rows from the transcript instead of drawing over it.
+    ctx.ui.setWidget(WIDGET_KEY, (tui: FocusTUI, theme) => {
+      const parentFocus = currentFocus(tui);
+      const panel: SideChatOverlay = new SideChatOverlay({
+        tui,
+        theme,
+        forkContext,
+        tracker,
+        modelRegistry: ctx.modelRegistry,
+        sessionManager: ctx.sessionManager,
+        shortcut: config.shortcut,
+        fullscreenShortcut: config.fullscreenShortcut,
+        // The panel sizes itself from its display mode on each render.
+        onDisplayModeChange: () => tui.requestRender(),
+        onOverlapWarning: (path) => showOverlapWarning(ctx.ui, path),
+        onUnfocus: () => overlayFocus?.unfocus(),
+        onClose: (action, messages, forkedCount) => {
+          lastMessages = action === "close" ? messages : null;
+          lastForkedCount = action === "close" ? forkedCount : 0;
+          overlayFocus?.unfocus();
+          activeOverlay = null;
+          overlayFocus = null;
+          ctx.ui.setWidget(WIDGET_KEY, undefined);
+          if (action === "refork") void openSideChat(ctx);
+          if (action === "clear") void openSideChat(ctx, true);
         },
-        {
-          overlay: true,
-          overlayOptions,
-          onHandle: (handle) => {
-            if (!activeOverlay || !overlayTui) return;
-            overlayFocus = getOverlayFocus(handle, overlayTui, activeOverlay, parentFocus);
-            overlayFocus.focus();
-          },
-        },
-      );
-      if (action === "refork") return openSideChat(ctx);
-      if (action === "clear") return openSideChat(ctx, true);
-    } catch (error) {
-      if (error instanceof Error && error.message === OVERLAY_BLOCKED_ERROR) {
-        return;
-      }
-      activeOverlay = null;
-      overlayFocus = null;
-      throw error;
-    }
+      });
+      activeOverlay = panel;
+      overlayFocus = getPanelFocus(tui, panel, parentFocus);
+      overlayFocus.focus();
+      return panel;
+    }, { placement: "aboveEditor" });
   };
 
   pi.registerShortcut(config.shortcut, {

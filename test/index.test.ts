@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { join } from "node:path";
-import type { OverlayOptions } from "@mariozechner/pi-tui";
 import sideChatExtension from "../index.ts";
 
 const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
@@ -23,6 +22,12 @@ const TEST_MODEL = {
 };
 const TEST_THEME = { fg: (_color: string, text: string) => text };
 
+// Kitty keyboard protocol encodings.
+const ALT_SLASH = "\x1b[47;3u";
+const ALT_SHIFT_M = "\x1b[77;4u";
+const ALT_R = "\x1b[114;3u";
+const ESC = "\x1b";
+
 test.before(() => {
   process.env.PI_CODING_AGENT_DIR = testAgentDir;
 });
@@ -36,145 +41,15 @@ test.after(() => {
   rmSync(testAgentDir, { recursive: true, force: true });
 });
 
-test("extension updates the live overlay options object in place", async () => {
-  const commands = new Map<string, { handler: (args: string, context: unknown) => unknown }>();
-  const shortcuts = new Map<string, { handler: (context: unknown) => unknown }>();
-  let focusCalls = 0;
-  let unfocusCalls = 0;
-
-  const pi = {
-    on: () => {},
-    getThinkingLevel: () => "off",
-    registerCommand: (name: string, definition: unknown) => {
-      commands.set(name, definition as { handler: (args: string, context: unknown) => unknown });
-    },
-    registerShortcut: (name: string, definition: unknown) => {
-      shortcuts.set(name, definition as { handler: (context: unknown) => unknown });
-    },
-  };
-
-  sideChatExtension(pi as never);
-
-  const command = commands.get("side");
-  const fullscreenShortcut = shortcuts.get("alt+shift+m");
-  assert.ok(command);
-  assert.ok(shortcuts.get("alt+/"));
-  assert.ok(fullscreenShortcut);
-
-  const sessionManager = {
-    getEntries: () => [],
-    getLeafId: () => null,
-  };
-  const tui = {
-    terminal: { rows: 40, columns: 120 },
-    hasOverlay: () => false,
-    requestRender: () => {},
-  };
-  const handle = {
-    focus: () => { focusCalls++; },
-    unfocus: () => { unfocusCalls++; },
-    isFocused: () => true,
-  };
-
-  const context = {
-    model: TEST_MODEL,
-    cwd: "/tmp",
-    getSystemPrompt: () => "test",
-    modelRegistry: { getApiKeyForProvider: async () => "test" },
-    sessionManager,
-    ui: {
-      notify: () => {},
-      confirm: async () => true,
-      custom: async (
-        factory: (tui: unknown, theme: unknown, keybindings: unknown, done: (result: string) => void) => {
-          handleInput: (data: string) => void;
-          dispose: () => void;
-        },
-        options: { overlayOptions: OverlayOptions; onHandle: (overlayHandle: unknown) => void },
-      ) => {
-        const originalOptions = options.overlayOptions;
-        let completed = false;
-        const overlay = factory(tui, TEST_THEME, {}, () => { completed = true; });
-        options.onHandle(handle);
-
-        assert.deepEqual(originalOptions, {
-          width: "48%",
-          maxHeight: "100%",
-          anchor: "top-right",
-          margin: 0,
-          nonCapturing: true,
-        });
-
-        overlay.handleInput("\x1b[77;4u");
-        assert.equal(options.overlayOptions, originalOptions);
-        assert.deepEqual(originalOptions, {
-          width: "100%",
-          maxHeight: "100%",
-          anchor: "top-left",
-          margin: 0,
-          nonCapturing: true,
-        });
-
-        fullscreenShortcut.handler(context);
-        assert.equal(options.overlayOptions, originalOptions);
-        assert.deepEqual(originalOptions, {
-          width: "48%",
-          maxHeight: "100%",
-          anchor: "top-right",
-          margin: 0,
-          nonCapturing: true,
-        });
-        assert.equal(focusCalls, 1);
-        assert.equal(unfocusCalls, 0);
-
-        overlay.dispose();
-        assert.equal(completed, true);
-        return "close";
-      },
-    },
-  };
-
-  await command.handler("", context);
-});
-
-test("loads custom shortcuts from the agent dir config", () => {
-  writeFileSync(
-    join(testAgentDir, "pi-side-chat.json"),
-    JSON.stringify({ shortcut: "ctrl+\\", fullscreenShortcut: "ctrl+space" }),
-  );
-
-  const shortcuts = new Map<string, unknown>();
-  const pi = {
-    on: () => {},
-    registerCommand: () => {},
-    registerShortcut: (name: string, definition: unknown) => {
-      shortcuts.set(name, definition);
-    },
-  };
-
-  sideChatExtension(pi as never);
-
-  assert.ok(shortcuts.has("ctrl+\\"));
-  assert.ok(shortcuts.has("ctrl+space"));
-  assert.equal(shortcuts.has("alt+/"), false);
-  assert.equal(shortcuts.has("alt+shift+m"), false);
-});
-
-type TestOverlay = {
+type Panel = {
   focused: boolean;
   handleInput: (data: string) => void;
   render: (width: number) => string[];
   dispose: () => void;
-  ownsOverlayFocusTarget?: (component: unknown) => boolean;
 };
 type Focusable = { focused: boolean; handleInput: (data: string) => void };
-type CustomOverlay = (
-  factory: (tui: unknown, theme: unknown, keybindings: unknown, done: (result: string) => void) => TestOverlay,
-  options: { onHandle: (overlayHandle: unknown) => void },
-) => Promise<string>;
-
-// Kitty keyboard protocol encoding of alt+/.
-const ALT_SLASH = "\x1b[47;3u";
+type WidgetFactory = (tui: unknown, theme: unknown) => Panel;
+type WidgetCall = { key: string; factory: WidgetFactory | undefined; placement?: string };
 
 function createMainEditor(text: string) {
   return {
@@ -202,63 +77,20 @@ function registerExtension() {
   sideChatExtension(pi as never);
   const command = commands.get("side");
   const toggleShortcut = shortcuts.get("alt+/");
+  const fullscreenShortcut = shortcuts.get("alt+shift+m");
   assert.ok(command);
   assert.ok(toggleShortcut);
-  return { command, toggleShortcut };
+  assert.ok(fullscreenShortcut);
+  return { command, toggleShortcut, fullscreenShortcut };
 }
 
-function createContext(custom: CustomOverlay) {
-  return {
-    model: TEST_MODEL,
-    cwd: "/tmp",
-    getSystemPrompt: () => "test",
-    modelRegistry: { getApiKeyForProvider: async () => "test" },
-    sessionManager: { getEntries: () => [], getLeafId: () => null },
-    ui: { notify: () => {}, confirm: async () => true, custom },
-  };
-}
-
-test("Pi overlay handles keep owning focus even when the TUI exposes focus accessors", async () => {
-  const { command, toggleShortcut } = registerExtension();
-  let handleFocused = false;
-  const tui = {
-    terminal: { rows: 40, columns: 120 },
-    hasOverlay: () => false,
-    requestRender: () => {},
-    getFocused: () => null,
-    setFocus: () => assert.fail("Pi overlay handles must not route focus through the TUI"),
-  };
-  const handle = {
-    focus: () => { handleFocused = true; },
-    unfocus: () => { handleFocused = false; },
-    isFocused: () => handleFocused,
-  };
-
-  const context = createContext(async (factory, options) => {
-    const overlay = factory(tui, TEST_THEME, {}, () => {});
-    options.onHandle(handle);
-    assert.equal(handleFocused, true);
-    assert.equal(overlay.ownsOverlayFocusTarget, undefined);
-
-    await toggleShortcut.handler(context);
-    assert.equal(handleFocused, false);
-    await toggleShortcut.handler(context);
-    assert.equal(handleFocused, true);
-    overlay.handleInput(ALT_SLASH);
-    assert.equal(handleFocused, false);
-
-    overlay.dispose();
-    return "close";
-  });
-
-  await command.handler("", context);
-});
-
-test("OMP-style hosts route focus through the TUI back to the original parent and keep both drafts", async () => {
-  const { command, toggleShortcut } = registerExtension();
+// A host that mounts widgets the way pi does: the factory runs at once with the TUI.
+// `focusGetter` picks the accessor name, since Pi and OMP name it differently.
+function createHost(rows: number, focusGetter: "getFocusedComponent" | "getFocused") {
   const mainEditor = createMainEditor("main draft");
+  const widgets: WidgetCall[] = [];
+  let mounted: Panel | null = null;
   let focused: Focusable | null = null;
-  let visibleOverlay: TestOverlay | undefined;
   const moveFocus = (component: Focusable | null) => {
     if (focused) focused.focused = false;
     focused = component;
@@ -266,46 +98,127 @@ test("OMP-style hosts route focus through the TUI back to the original parent an
   };
   moveFocus(mainEditor);
   const tui = {
-    terminal: { rows: 40, columns: 120 },
-    hasOverlay: () => false,
+    terminal: { rows, columns: 120 },
     requestRender: () => {},
-    getFocused: () => focused,
-    // Mirrors OMP: while an overlay is visible, focus may only move to the overlay
-    // or to a target the overlay claims through ownsOverlayFocusTarget.
-    setFocus: (component: Focusable | null) => {
-      if (visibleOverlay && component !== visibleOverlay && !visibleOverlay.ownsOverlayFocusTarget?.(component)) return;
-      moveFocus(component);
+    setFocus: moveFocus,
+    [focusGetter]: () => focused,
+  };
+  const context = {
+    model: TEST_MODEL,
+    cwd: "/tmp",
+    getSystemPrompt: () => "test",
+    modelRegistry: { getApiKeyForProvider: async () => "test" },
+    sessionManager: { getEntries: () => [], getLeafId: () => null },
+    ui: {
+      notify: () => {},
+      confirm: async () => true,
+      setWidget: (key: string, factory: WidgetFactory | undefined, options?: { placement?: string }) => {
+        widgets.push({ key, factory, placement: options?.placement });
+        mounted = factory ? factory(tui, TEST_THEME) : null;
+      },
     },
   };
-  const type = (data: string) => focused?.handleInput(data);
-  const sideText = (overlay: TestOverlay) => overlay.render(100).join("\n");
+  return {
+    context,
+    mainEditor,
+    widgets,
+    get mounted() { return mounted; },
+    get focused() { return focused; },
+    type: (data: string) => focused?.handleInput(data),
+  };
+}
 
-  const context = createContext(async (factory, options) => {
-    const overlay = factory(tui, TEST_THEME, {}, () => {});
-    visibleOverlay = overlay;
-    // Another component takes focus between overlay creation and the handle callback.
-    moveFocus(createMainEditor("interloper"));
-    options.onHandle({});
-    assert.equal(focused, overlay);
+test("/side docks a third-height panel above the editor and Alt+Shift+M expands it in place", async () => {
+  const { command, fullscreenShortcut } = registerExtension();
+  const host = createHost(42, "getFocusedComponent");
 
-    type("side draft");
-    await toggleShortcut.handler(context);
-    assert.equal(focused, mainEditor);
-    type(" main more");
-    await toggleShortcut.handler(context);
-    assert.equal(focused, overlay);
-    type(" side more");
-    assert.match(sideText(overlay), /side draft side more/);
-    assert.doesNotMatch(sideText(overlay), /main more/);
-    assert.equal(mainEditor.text, "main draft main more");
+  await command.handler("", host.context);
 
-    // The overlay's own shortcut unfocuses through the same TUI route.
-    type(ALT_SLASH);
-    assert.equal(focused, mainEditor);
+  assert.deepEqual(host.widgets.map(({ key, placement }) => ({ key, placement })), [
+    { key: "pi-side-chat", placement: "aboveEditor" },
+  ]);
+  const panel = host.mounted;
+  assert.ok(panel);
+  assert.equal(host.focused, panel);
+  assert.equal(panel.render(120).length, 14);
 
-    overlay.dispose();
-    return "close";
+  panel.handleInput(ALT_SHIFT_M);
+  assert.equal(host.mounted, panel);
+  assert.equal(panel.render(120).length, 35);
+  await fullscreenShortcut.handler(host.context);
+  assert.equal(panel.render(120).length, 14);
+
+  panel.handleInput(ESC);
+  assert.equal(host.mounted, null);
+  assert.equal(host.focused, host.mainEditor);
+  assert.deepEqual(host.widgets.at(-1), { key: "pi-side-chat", factory: undefined, placement: undefined });
+});
+
+for (const focusGetter of ["getFocusedComponent", "getFocused"] as const) {
+  test(`focus moves between the panel and the main editor through ${focusGetter} and keeps both drafts`, async () => {
+    const { command, toggleShortcut } = registerExtension();
+    const host = createHost(40, focusGetter);
+
+    await command.handler("", host.context);
+    const panel = host.mounted;
+    assert.ok(panel);
+    assert.equal(host.focused, panel);
+
+    host.type("side draft");
+    await toggleShortcut.handler(host.context);
+    assert.equal(host.focused, host.mainEditor);
+    host.type(" main more");
+    await toggleShortcut.handler(host.context);
+    assert.equal(host.focused, panel);
+    host.type(" side more");
+    assert.match(panel.render(100).join("\n"), /side draft side more/);
+    assert.doesNotMatch(panel.render(100).join("\n"), /main more/);
+    assert.equal(host.mainEditor.text, "main draft main more");
+
+    // The panel's own shortcut unfocuses the same way.
+    host.type(ALT_SLASH);
+    assert.equal(host.focused, host.mainEditor);
+    panel.dispose();
+    assert.equal(host.mounted, null);
   });
+}
 
-  await command.handler("", context);
+test("Alt+R reforks by remounting a fresh panel in the same slot", async () => {
+  const { command } = registerExtension();
+  const host = createHost(40, "getFocusedComponent");
+
+  await command.handler("", host.context);
+  const first = host.mounted;
+  assert.ok(first);
+  first.handleInput(ALT_R);
+
+  const second = host.mounted;
+  assert.ok(second);
+  assert.notEqual(second, first);
+  assert.equal(host.focused, second);
+  assert.deepEqual(host.widgets.map(({ factory }) => factory !== undefined), [true, false, true]);
+  second.dispose();
+});
+
+test("loads custom shortcuts from the agent dir config", () => {
+  writeFileSync(
+    join(testAgentDir, "pi-side-chat.json"),
+    JSON.stringify({ shortcut: "ctrl+\\", fullscreenShortcut: "ctrl+space" }),
+  );
+
+  const shortcuts = new Map<string, unknown>();
+  const pi = {
+    on: () => {},
+    registerCommand: () => {},
+    registerShortcut: (name: string, definition: unknown) => {
+      shortcuts.set(name, definition);
+    },
+  };
+
+  sideChatExtension(pi as never);
+
+  assert.ok(shortcuts.has("ctrl+\\"));
+  assert.ok(shortcuts.has("ctrl+space"));
+  assert.equal(shortcuts.has("alt+/"), false);
+  assert.equal(shortcuts.has("alt+shift+m"), false);
 });

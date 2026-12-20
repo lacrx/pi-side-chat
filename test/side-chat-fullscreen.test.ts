@@ -105,7 +105,7 @@ test("fullscreen toggle preserves live overlay state and consumes its key", () =
   assert.equal(state.renderRequests, 1);
 
   const fullscreenLines = state.overlay.render(120);
-  assert.equal(fullscreenLines.length, 40);
+  assert.equal(fullscreenLines.length, 33);
   assert.match(fullscreenLines.join("\n"), /Alt\+Shift\+M restore/);
   assert.ok(fullscreenLines.every((line) => visibleWidth(line) <= 120));
 
@@ -119,7 +119,7 @@ test("fullscreen toggle preserves live overlay state and consumes its key", () =
   assert.equal(state.renderRequests, 2);
 
   const compactLines = state.overlay.render(120);
-  assert.equal(compactLines.length, 40);
+  assert.equal(compactLines.length, 13);
   assert.match(compactLines.join("\n"), /Alt\+Shift\+M fullscreen/);
   assert.ok(compactLines.every((line) => visibleWidth(line) <= 120));
 });
@@ -127,31 +127,32 @@ test("fullscreen toggle preserves live overlay state and consumes its key", () =
 test("resize recalculates both display modes without exceeding width", () => {
   const state = createOverlay(24);
 
-  assert.equal(state.overlay.render(80).length, 24);
+  assert.equal(state.overlay.render(80).length, 11);
   state.overlay.handleInput("\x1b[77;4u");
-  assert.equal(state.overlay.render(80).length, 24);
+  assert.equal(state.overlay.render(80).length, 17);
 
   state.tui.terminal.rows = 50;
-  assert.equal(state.overlay.render(32).length, 50);
+  assert.equal(state.overlay.render(32).length, 43);
   assert.ok(state.overlay.render(16).every((line) => visibleWidth(line) <= 16));
 });
 
-test("fullscreen stays within terminal rows with a multiline editor", () => {
-  const state = createOverlay(10);
+test("both modes stay within their panel height with a multiline editor", () => {
+  const state = createOverlay(30);
   const privateState = internals(state.overlay);
   privateState.editor.setText("line one\nline two\nline three\nline four");
 
+  assert.equal(state.overlay.render(80).length, 11);
+  assert.match(state.overlay.render(80).at(-1) ?? "", /╰/);
   state.overlay.handleInput("\x1b[77;4u");
-
-  assert.equal(state.overlay.render(80).length, 10);
+  assert.equal(state.overlay.render(80).length, 23);
 });
 
-test("fullscreen stays within terminals shorter than its fixed chrome", () => {
+test("expanded panel renders nothing when the terminal has no rows to spare", () => {
   const state = createOverlay(5);
 
   state.overlay.handleInput("\x1b[77;4u");
 
-  assert.equal(state.overlay.render(80).length, 5);
+  assert.equal(state.overlay.render(80).length, 0);
 });
 
 test("mouse wheel scrolls the transcript and ignores other mouse events", () => {

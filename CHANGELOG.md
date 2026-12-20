@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Side chat now docks above the main editor as a full-width panel, a third of the terminal tall. It pushes the transcript up instead of drawing over it. A rounded accent frame on a tinted background marks it as a separate window. Fullscreen grows the same panel and keeps pi's editor visible.
+
 ## [0.4.0] - 2026-09-28
 
 ### Highlights

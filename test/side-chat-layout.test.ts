@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getMaxEditorLines,
   getMaxMessageLines,
-  getOverlayOptions,
+  getPanelHeight,
   type DisplayMode,
 } from "../side-chat-layout.ts";
 
 const cases: Array<{ mode: DisplayMode; rows: number; editorLines: number; expected: number }> = [
-  { mode: "compact", rows: 40, editorLines: 1, expected: 32 },
-  { mode: "compact", rows: 40, editorLines: 4, expected: 29 },
-  { mode: "fullscreen", rows: 40, editorLines: 1, expected: 32 },
-  { mode: "fullscreen", rows: 40, editorLines: 4, expected: 29 },
+  { mode: "compact", rows: 40, editorLines: 1, expected: 5 },
+  { mode: "compact", rows: 60, editorLines: 1, expected: 12 },
+  { mode: "compact", rows: 40, editorLines: 4, expected: 3 },
+  { mode: "fullscreen", rows: 40, editorLines: 1, expected: 25 },
+  { mode: "fullscreen", rows: 40, editorLines: 4, expected: 22 },
   { mode: "compact", rows: 10, editorLines: 4, expected: 3 },
   { mode: "fullscreen", rows: 10, editorLines: 4, expected: 0 },
 ];
@@ -21,24 +23,18 @@ for (const value of cases) {
   });
 }
 
-test("display options toggle from compact to fullscreen and back", () => {
-  const compact = getOverlayOptions("compact");
-  const fullscreen = getOverlayOptions("fullscreen");
+test("docked panel is a third of the terminal; expanded leaves pi's input rows", () => {
+  assert.equal(getPanelHeight(42, "compact"), 14);
+  assert.equal(getPanelHeight(40, "compact"), 13);
+  assert.equal(getPanelHeight(40, "fullscreen"), 33);
+  assert.equal(getPanelHeight(4, "fullscreen"), 0);
+  // Short terminals keep a whole docked frame instead of a third that cannot fit it.
+  assert.equal(getPanelHeight(24, "compact"), 11);
+});
 
-  assert.deepEqual(compact, {
-    width: "48%",
-    maxHeight: "100%",
-    anchor: "top-right",
-    margin: 0,
-    nonCapturing: true,
-  });
-  assert.deepEqual(fullscreen, {
-    width: "100%",
-    maxHeight: "100%",
-    anchor: "top-left",
-    margin: 0,
-    nonCapturing: true,
-  });
-  assert.deepEqual(getOverlayOptions("compact"), compact);
-  assert.notEqual(getOverlayOptions("compact"), compact);
+test("a long draft gets only the editor rows that leave the frame and three messages intact", () => {
+  assert.equal(getMaxEditorLines(42, "compact"), 4);
+  assert.equal(getMaxEditorLines(24, "compact"), 1);
+  assert.equal(getMaxEditorLines(40, "fullscreen"), 26);
+  assert.equal(getMaxEditorLines(4, "fullscreen"), 1);
 });
