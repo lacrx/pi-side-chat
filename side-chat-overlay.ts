@@ -16,7 +16,7 @@ import { Type } from "@sinclair/typebox";
 import { Editor, Key, matchesKey, truncateToWidth, visibleWidth, type Component, type Focusable, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from "@mariozechner/pi-tui";
 import type { FileActivityTracker } from "./file-activity-tracker.ts";
 import { forkSurgery } from "./fork-surgery.ts";
-import { getMaxMessageLines, type DisplayMode } from "./side-chat-layout.ts";
+import { getMaxEditorLines, getMaxMessageLines, getPanelHeight, type DisplayMode } from "./side-chat-layout.ts";
 import { isFramingMessage, markFramingMessage, SideChatMessages } from "./side-chat-messages.ts";
 import { wrapToolsWithOverlapDetection } from "./tool-wrapper.ts";
 
@@ -288,7 +288,8 @@ export class SideChatOverlay implements Component, Focusable {
     const { theme, tracker } = this.options;
     const innerWidth = width - 4;
     const lines: string[] = [];
-    const borderColor = this._focused ? "border" : "borderMuted";
+    // Accent frame while focused so the docked panel reads as a separate window.
+    const borderColor = this._focused ? "borderAccent" : "borderMuted";
 
     const title = "Side Chat";
     const focusHint = this._focused ? "" : " (unfocused)";
@@ -302,14 +303,13 @@ export class SideChatOverlay implements Component, Focusable {
     const headerLeft = truncateToWidth(left, leftWidth);
     const headerGap = " ".repeat(Math.max(1, innerWidth - visibleWidth(headerLeft) - visibleWidth(status)));
 
-    lines.push(theme.fg(borderColor, "┌" + "─".repeat(width - 2) + "┐"));
+    lines.push(theme.fg(borderColor, "╭" + "─".repeat(width - 2) + "╮"));
     lines.push(this.frameLine(`${headerLeft}${headerGap}${status}`, innerWidth, theme, borderColor));
     lines.push(theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤"));
 
     const renderedEditorLines = this.editor.render(innerWidth);
-    const editorLines = this.displayMode === "fullscreen"
-      ? renderedEditorLines.slice(0, Math.max(0, this.options.tui.terminal.rows - 7))
-      : renderedEditorLines;
+    const panelHeight = getPanelHeight(this.options.tui.terminal.rows, this.displayMode);
+    const editorLines = renderedEditorLines.slice(0, getMaxEditorLines(this.options.tui.terminal.rows, this.displayMode));
     const maxLines = getMaxMessageLines(
       this.options.tui.terminal.rows,
       this.displayMode,
@@ -335,16 +335,25 @@ export class SideChatOverlay implements Component, Focusable {
       : `${shortcutLabel} → focus side chat · ${fullscreenLabel} ${displayHint}`;
     lines.push(theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤"));
     lines.push(this.frameLine(theme.fg("dim", hints), innerWidth, theme, borderColor));
-    lines.push(theme.fg(borderColor, "└" + "─".repeat(width - 2) + "┘"));
+    lines.push(theme.fg(borderColor, "╰" + "─".repeat(width - 2) + "╯"));
 
     const rendered = lines.map((l) => visibleWidth(l) > width ? truncateToWidth(l, width) : l);
-    return this.displayMode === "fullscreen"
-      ? rendered.slice(0, Math.max(0, this.options.tui.terminal.rows))
-      : rendered;
+    return rendered.slice(0, Math.max(0, panelHeight));
   }
 
+  // The tinted inner background sets the panel apart from the transcript above it.
   private frameLine(line: string, width: number, theme: Theme, borderColor: string): string {
-    return theme.fg(borderColor, "│ ") + truncateToWidth(line, width, "...", true) + theme.fg(borderColor, " │");
+    const inner = truncateToWidth(line, width, "...", true);
+    return theme.fg(borderColor, "│") + this.tint(theme, ` ${inner} `) + theme.fg(borderColor, "│");
+  }
+
+  // Hosts whose theme lacks the token, or has no bg(), get an untinted panel instead of a crash.
+  private tint(theme: Theme, text: string): string {
+    try {
+      return typeof theme.bg === "function" ? theme.bg("customMessageBg", text) : text;
+    } catch {
+      return text;
+    }
   }
 
   private replaceAgentTools(tools: AgentTool[]): void {
