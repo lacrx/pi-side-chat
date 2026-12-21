@@ -53,7 +53,7 @@ What is the main agent doing right now?
 What changed since I opened this side chat?
 ```
 
-**Docked panel** — The side chat docks above the main editor at full width and a third of the terminal height. A rounded accent frame marks it, on the normal background. It pushes the main transcript up instead of covering it. Leave it visible and switch focus back to the main editor. Fullscreen mode grows the same panel for long answers and scrollback.
+**Docked panel** — The side chat docks above the main editor at full width. It takes 13/30 of the terminal height, at least 14 rows. A rounded accent frame marks it, on the normal background. It pushes the main transcript up instead of covering it. Leave it visible and switch focus back to the main editor. Fullscreen mode grows the same panel for long answers and scrollback.
 
 ## Controls
 

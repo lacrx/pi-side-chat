@@ -9,6 +9,7 @@
 
 ### Changed
 
+- The docked panel is 30% taller: 13/30 of the terminal, at least 14 rows. On short terminals it shrinks to keep pi's editor visible.
 - Side chat now docks above the main editor as a full-width panel, a third of the terminal tall. It pushes the transcript up instead of drawing over it. A rounded accent frame marks it as a separate window. Fullscreen grows the same panel and keeps pi's editor visible.
 
 ## [0.4.0] - 2026-09-28

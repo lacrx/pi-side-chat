@@ -128,7 +128,7 @@ function createHost(rows: number, focusGetter: "getFocusedComponent" | "getFocus
   };
 }
 
-test("/side docks a third-height panel above the editor and Alt+Shift+M expands it in place", async () => {
+test("/side docks a 13/30-height panel above the editor and Alt+Shift+M expands it in place", async () => {
   const { command, fullscreenShortcut } = registerExtension();
   const host = createHost(42, "getFocusedComponent");
 
@@ -140,13 +140,13 @@ test("/side docks a third-height panel above the editor and Alt+Shift+M expands 
   const panel = host.mounted;
   assert.ok(panel);
   assert.equal(host.focused, panel);
-  assert.equal(panel.render(120).length, 14);
+  assert.equal(panel.render(120).length, 18);
 
   panel.handleInput(ALT_SHIFT_M);
   assert.equal(host.mounted, panel);
   assert.equal(panel.render(120).length, 35);
   await fullscreenShortcut.handler(host.context);
-  assert.equal(panel.render(120).length, 14);
+  assert.equal(panel.render(120).length, 18);
 
   panel.handleInput(ESC);
   assert.equal(host.mounted, null);

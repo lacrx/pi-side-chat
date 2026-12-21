@@ -119,13 +119,13 @@ test("fullscreen toggle preserves live overlay state and consumes its key", () =
   assert.equal(state.renderRequests, 2);
 
   const compactLines = state.overlay.render(120);
-  assert.equal(compactLines.length, 13);
+  assert.equal(compactLines.length, 17);
   assert.match(compactLines.join("\n"), /Alt\+Shift\+M fullscreen/);
   assert.ok(compactLines.every((line) => visibleWidth(line) <= 120));
 });
 
 test("typed text shows in the smallest docked panel, and a long draft keeps the cursor row", () => {
-  const state = createOverlay(30);
+  const state = createOverlay(10);
   const privateState = internals(state.overlay);
 
   for (const ch of "hello") state.overlay.handleInput(ch);
@@ -142,7 +142,7 @@ test("typed text shows in the smallest docked panel, and a long draft keeps the 
 test("resize recalculates both display modes without exceeding width", () => {
   const state = createOverlay(24);
 
-  assert.equal(state.overlay.render(80).length, 11);
+  assert.equal(state.overlay.render(80).length, 14);
   state.overlay.handleInput("\x1b[77;4u");
   assert.equal(state.overlay.render(80).length, 17);
 
@@ -156,7 +156,7 @@ test("both modes stay within their panel height with a multiline editor", () => 
   const privateState = internals(state.overlay);
   privateState.editor.setText("line one\nline two\nline three\nline four");
 
-  assert.equal(state.overlay.render(80).length, 11);
+  assert.equal(state.overlay.render(80).length, 14);
   assert.match(state.overlay.render(80).at(-1) ?? "", /╰/);
   state.overlay.handleInput("\x1b[77;4u");
   assert.equal(state.overlay.render(80).length, 23);
