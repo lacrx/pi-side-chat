@@ -64,13 +64,7 @@ Be concise - this is for quick questions. If user wants something main is doing,
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-// Sage (#7daf9c) for the focused frame and title: the one cool colour near pi's gold editor bar,
-// so focus is clear without the theme's coral accent. 256-colour terminals get index 109.
 type Paint = (text: string) => string;
-export function sagePaint(theme: Theme): Paint {
-  const open = theme.getColorMode?.() === "256color" ? "\x1b[38;5;109m" : "\x1b[38;2;125;175;156m";
-  return (text) => `${open}${text}\x1b[39m`;
-}
 
 // Key lookup for registries without streamSimple (such as OMP's): the Agent then streams
 // itself and asks for keys by model or by provider name.
@@ -311,8 +305,9 @@ export class SideChatOverlay implements Component, Focusable {
     const { theme, tracker } = this.options;
     const innerWidth = width - 4;
     const lines: string[] = [];
-    // Sage frame while focused so the docked panel reads as a separate window.
-    const paint: Paint = this._focused ? sagePaint(theme) : (text) => theme.fg("borderMuted", text);
+    // While focused, the frame and title use the theme's ordinary border colour (muted tan in
+    // birds-of-paradise), quieter than the coral accent; unfocused drops to borderMuted.
+    const paint: Paint = (text) => theme.fg(this._focused ? "border" : "borderMuted", text);
 
     const title = "Side Chat";
     const focusHint = this._focused ? "" : " (unfocused)";
@@ -376,7 +371,7 @@ export class SideChatOverlay implements Component, Focusable {
     return text.slice(start, start + maxRows);
   }
 
-  // The panel keeps the terminal's own background; the sage frame alone marks it.
+  // The panel keeps the terminal's own background; the frame alone marks it.
   private frameLine(line: string, width: number, paint: Paint): string {
     const inner = truncateToWidth(line, width, "...", true);
     return paint("│") + ` ${inner} ` + paint("│");

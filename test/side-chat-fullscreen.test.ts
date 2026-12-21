@@ -145,8 +145,7 @@ test("working status sits in the input divider like pi's editor, not in the tran
 
   spinner.startSpinner();
   try {
-    // The focused frame carries real sage escapes, so match on the visible text.
-    const lines = state.overlay.render(80).map((line) => line.replace(/\x1b\[[0-9;]*m/g, ""));
+    const lines = state.overlay.render(80);
     const divider = lines.findIndex((line) => line.startsWith("├── ⠋ Working ─"));
     assert.ok(divider > 0, lines.join("\n"));
     assert.equal(visibleWidth(lines[divider]), 80);
@@ -156,6 +155,17 @@ test("working status sits in the input divider like pi's editor, not in the tran
     spinner.stopSpinner();
   }
   assert.ok(!state.overlay.render(80).some((line) => line.includes("Working")));
+});
+
+test("focused frame and title use the theme border colour; unfocused uses borderMuted", () => {
+  const state = createOverlay();
+  const tagged = { fg: (color: string, text: string) => `<${color}>${text}` };
+  (state.overlay as unknown as { options: { theme: unknown } }).options.theme = tagged;
+  const focused = state.overlay.render(80);
+  assert.ok(focused[0].startsWith("<border>╭"));
+  assert.match(focused[1], /<border>Side Chat/);
+  state.overlay.focused = false;
+  assert.ok(state.overlay.render(80)[0].startsWith("<borderMuted>╭"));
 });
 
 test("resize recalculates both display modes without exceeding width", () => {
