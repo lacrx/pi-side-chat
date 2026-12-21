@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Typed text now shows in the docked panel on terminals under 33 rows. The input row had shown only a border line there.
+- The panel tint is now the theme's neutral panel colour, not the orange message colour. It covers every row, borders included.
+
 ### Changed
 
 - Side chat now docks above the main editor as a full-width panel, a third of the terminal tall. It pushes the transcript up instead of drawing over it. A rounded accent frame on a tinted background marks it as a separate window. Fullscreen grows the same panel and keeps pi's editor visible.
