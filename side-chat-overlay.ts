@@ -211,16 +211,31 @@ export class SideChatOverlay implements Component, Focusable {
     return "";
   }
 
+  // Like pi's own editor, the working spinner sits in the border above the input, not in the transcript.
   private startSpinner() {
     this.stopSpinner();
     this.spinnerFrame = 0;
-    this.messages.setToolStatus(`${SPINNER[0]} Working...`, false);
     this.options.tui.requestRender();
     this.spinnerInterval = setInterval(() => {
       this.spinnerFrame = (this.spinnerFrame + 1) % SPINNER.length;
-      this.messages.setToolStatus(`${SPINNER[this.spinnerFrame]} Working...`, false);
       this.options.tui.requestRender();
     }, 80);
+  }
+
+  /** The divider above the input; while working it carries pi's `── ⠋ Working ──` status in the thinking colour. */
+  private editorDivider(width: number, theme: Theme, borderColor: string): string {
+    const plain = theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤");
+    if (!this.spinnerInterval) return plain;
+    const label = `${SPINNER[this.spinnerFrame]} Working`;
+    const fill = width - visibleWidth(label) - 6;
+    if (fill < 1) return plain;
+    let color = (text: string) => theme.fg("accent", text);
+    try {
+      color = theme.getThinkingBorderColor(this.options.forkContext.thinkingLevel as Parameters<Theme["getThinkingBorderColor"]>[0]);
+    } catch {
+      // Older hosts without thinking colours keep the accent.
+    }
+    return theme.fg(borderColor, "├── ") + color(label) + theme.fg(borderColor, " " + "─".repeat(fill) + "┤");
   }
 
   private stopSpinner() {
@@ -320,7 +335,7 @@ export class SideChatOverlay implements Component, Focusable {
     for (const line of msgLines) lines.push(this.frameLine(line, innerWidth, theme, borderColor));
     for (let i = msgLines.length; i < maxLines; i++) lines.push(this.frameLine("", innerWidth, theme, borderColor));
 
-    lines.push(divider);
+    lines.push(this.editorDivider(width, theme, borderColor));
     for (const line of editorLines) {
       lines.push(this.frameLine(line, innerWidth, theme, borderColor));
     }
