@@ -139,6 +139,24 @@ test("typed text shows in the smallest docked panel, and a long draft keeps the 
   assert.doesNotMatch(tall, /one/);
 });
 
+test("working status sits in the input divider like pi's editor, not in the transcript", () => {
+  const state = createOverlay();
+  const spinner = state.overlay as unknown as { startSpinner: () => void; stopSpinner: () => void };
+
+  spinner.startSpinner();
+  try {
+    const lines = state.overlay.render(80);
+    const divider = lines.findIndex((line) => line.startsWith("├── ⠋ Working ─"));
+    assert.ok(divider > 0, lines.join("\n"));
+    assert.equal(visibleWidth(lines[divider]), 80);
+    assert.ok(lines[divider + 1].startsWith("│"), "the input row follows the working divider");
+    assert.equal(lines.filter((line) => line.includes("Working")).length, 1);
+  } finally {
+    spinner.stopSpinner();
+  }
+  assert.ok(!state.overlay.render(80).some((line) => line.includes("Working")));
+});
+
 test("resize recalculates both display modes without exceeding width", () => {
   const state = createOverlay(24);
 
