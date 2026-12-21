@@ -303,8 +303,8 @@ export class SideChatOverlay implements Component, Focusable {
     const headerLeft = truncateToWidth(left, leftWidth);
     const headerGap = " ".repeat(Math.max(1, innerWidth - visibleWidth(headerLeft) - visibleWidth(status)));
 
-    const divider = this.tint(theme, theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤"));
-    lines.push(this.tint(theme, theme.fg(borderColor, "╭" + "─".repeat(width - 2) + "╮")));
+    const divider = theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤");
+    lines.push(theme.fg(borderColor, "╭" + "─".repeat(width - 2) + "╮"));
     lines.push(this.frameLine(`${headerLeft}${headerGap}${status}`, innerWidth, theme, borderColor));
     lines.push(divider);
 
@@ -335,7 +335,7 @@ export class SideChatOverlay implements Component, Focusable {
       : `${shortcutLabel} → focus side chat · ${fullscreenLabel} ${displayHint}`;
     lines.push(divider);
     lines.push(this.frameLine(theme.fg("dim", hints), innerWidth, theme, borderColor));
-    lines.push(this.tint(theme, theme.fg(borderColor, "╰" + "─".repeat(width - 2) + "╯")));
+    lines.push(theme.fg(borderColor, "╰" + "─".repeat(width - 2) + "╯"));
 
     const rendered = lines.map((l) => visibleWidth(l) > width ? truncateToWidth(l, width) : l);
     return rendered.slice(0, Math.max(0, panelHeight));
@@ -353,22 +353,10 @@ export class SideChatOverlay implements Component, Focusable {
     return text.slice(start, start + maxRows);
   }
 
-  // A neutral tint, the theme's tool-box panel colour, sets the panel apart from the transcript.
+  // The panel keeps the terminal's own background; the accent frame alone marks it.
   private frameLine(line: string, width: number, theme: Theme, borderColor: string): string {
     const inner = truncateToWidth(line, width, "...", true);
-    return this.tint(theme, theme.fg(borderColor, "│") + ` ${inner} ` + theme.fg(borderColor, "│"));
-  }
-
-  // Re-open the background after every reset inside the line, so styled text keeps the tint.
-  // Hosts whose theme lacks the token, or has no getBgAnsi(), get an untinted panel instead of a crash.
-  private tint(theme: Theme, text: string): string {
-    try {
-      if (typeof theme.getBgAnsi !== "function") return text;
-      const bg = theme.getBgAnsi("toolPendingBg");
-      return bg + text.replace(/\x1b\[(0|49)?m/g, (reset) => reset + bg) + "\x1b[49m";
-    } catch {
-      return text;
-    }
+    return theme.fg(borderColor, "│") + ` ${inner} ` + theme.fg(borderColor, "│");
   }
 
   private replaceAgentTools(tools: AgentTool[]): void {
