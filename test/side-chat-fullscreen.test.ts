@@ -145,7 +145,8 @@ test("working status sits in the input divider like pi's editor, not in the tran
 
   spinner.startSpinner();
   try {
-    const lines = state.overlay.render(80);
+    // The focused frame carries real sage escapes, so match on the visible text.
+    const lines = state.overlay.render(80).map((line) => line.replace(/\x1b\[[0-9;]*m/g, ""));
     const divider = lines.findIndex((line) => line.startsWith("├── ⠋ Working ─"));
     assert.ok(divider > 0, lines.join("\n"));
     assert.equal(visibleWidth(lines[divider]), 80);

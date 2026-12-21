@@ -64,6 +64,14 @@ Be concise - this is for quick questions. If user wants something main is doing,
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+// Sage (#7daf9c) for the focused frame and title: the one cool colour near pi's gold editor bar,
+// so focus is clear without the theme's coral accent. 256-colour terminals get index 109.
+type Paint = (text: string) => string;
+export function sagePaint(theme: Theme): Paint {
+  const open = theme.getColorMode?.() === "256color" ? "\x1b[38;5;109m" : "\x1b[38;2;125;175;156m";
+  return (text) => `${open}${text}\x1b[39m`;
+}
+
 // Key lookup for registries without streamSimple (such as OMP's): the Agent then streams
 // itself and asks for keys by model or by provider name.
 interface ApiKeyRegistry {
@@ -223,8 +231,8 @@ export class SideChatOverlay implements Component, Focusable {
   }
 
   /** The divider above the input; while working it carries pi's `── ⠋ Working ──` status in the thinking colour. */
-  private editorDivider(width: number, theme: Theme, borderColor: string): string {
-    const plain = theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤");
+  private editorDivider(width: number, theme: Theme, paint: Paint): string {
+    const plain = paint("├" + "─".repeat(width - 2) + "┤");
     if (!this.spinnerInterval) return plain;
     const label = `${SPINNER[this.spinnerFrame]} Working`;
     const fill = width - visibleWidth(label) - 6;
@@ -235,7 +243,7 @@ export class SideChatOverlay implements Component, Focusable {
     } catch {
       // Older hosts without thinking colours keep the accent.
     }
-    return theme.fg(borderColor, "├── ") + color(label) + theme.fg(borderColor, " " + "─".repeat(fill) + "┤");
+    return paint("├── ") + color(label) + paint(" " + "─".repeat(fill) + "┤");
   }
 
   private stopSpinner() {
@@ -303,8 +311,8 @@ export class SideChatOverlay implements Component, Focusable {
     const { theme, tracker } = this.options;
     const innerWidth = width - 4;
     const lines: string[] = [];
-    // Accent frame while focused so the docked panel reads as a separate window.
-    const borderColor = this._focused ? "borderAccent" : "borderMuted";
+    // Sage frame while focused so the docked panel reads as a separate window.
+    const paint: Paint = this._focused ? sagePaint(theme) : (text) => theme.fg("borderMuted", text);
 
     const title = "Side Chat";
     const focusHint = this._focused ? "" : " (unfocused)";
@@ -313,14 +321,14 @@ export class SideChatOverlay implements Component, Focusable {
     const modeColor = this.toolMode === "full" ? "warning" : "dim";
     const status = theme.fg("dim", `[Main: ${mainLabel}] `) + theme.fg(modeColor, `[${modeLabel}]`);
     const stream = this.isStreaming ? theme.fg("warning", " ●") : "";
-    const left = theme.fg(this._focused ? "accent" : "dim", title) + theme.fg("dim", focusHint) + stream;
+    const left = (this._focused ? paint(title) : theme.fg("dim", title)) + theme.fg("dim", focusHint) + stream;
     const leftWidth = Math.max(1, innerWidth - visibleWidth(status) - 1);
     const headerLeft = truncateToWidth(left, leftWidth);
     const headerGap = " ".repeat(Math.max(1, innerWidth - visibleWidth(headerLeft) - visibleWidth(status)));
 
-    const divider = theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤");
-    lines.push(theme.fg(borderColor, "╭" + "─".repeat(width - 2) + "╮"));
-    lines.push(this.frameLine(`${headerLeft}${headerGap}${status}`, innerWidth, theme, borderColor));
+    const divider = paint("├" + "─".repeat(width - 2) + "┤");
+    lines.push(paint("╭" + "─".repeat(width - 2) + "╮"));
+    lines.push(this.frameLine(`${headerLeft}${headerGap}${status}`, innerWidth, paint));
     lines.push(divider);
 
     const panelHeight = getPanelHeight(this.options.tui.terminal.rows, this.displayMode);
@@ -332,12 +340,12 @@ export class SideChatOverlay implements Component, Focusable {
     );
     this.messages.setMaxVisibleLines(maxLines);
     const msgLines = maxLines > 0 ? this.messages.render(innerWidth) : [];
-    for (const line of msgLines) lines.push(this.frameLine(line, innerWidth, theme, borderColor));
-    for (let i = msgLines.length; i < maxLines; i++) lines.push(this.frameLine("", innerWidth, theme, borderColor));
+    for (const line of msgLines) lines.push(this.frameLine(line, innerWidth, paint));
+    for (let i = msgLines.length; i < maxLines; i++) lines.push(this.frameLine("", innerWidth, paint));
 
-    lines.push(this.editorDivider(width, theme, borderColor));
+    lines.push(this.editorDivider(width, theme, paint));
     for (const line of editorLines) {
-      lines.push(this.frameLine(line, innerWidth, theme, borderColor));
+      lines.push(this.frameLine(line, innerWidth, paint));
     }
 
     const shortcutLabel = this.formatShortcut(this.options.shortcut);
@@ -349,8 +357,8 @@ export class SideChatOverlay implements Component, Focusable {
       ? `${escHint} · Enter send · ${fullscreenLabel} ${displayHint} · Alt+R refork · Alt+N clear · ${shortcutLabel} → unfocus · ${modeHint}`
       : `${shortcutLabel} → focus side chat · ${fullscreenLabel} ${displayHint}`;
     lines.push(divider);
-    lines.push(this.frameLine(theme.fg("dim", hints), innerWidth, theme, borderColor));
-    lines.push(theme.fg(borderColor, "╰" + "─".repeat(width - 2) + "╯"));
+    lines.push(this.frameLine(theme.fg("dim", hints), innerWidth, paint));
+    lines.push(paint("╰" + "─".repeat(width - 2) + "╯"));
 
     const rendered = lines.map((l) => visibleWidth(l) > width ? truncateToWidth(l, width) : l);
     return rendered.slice(0, Math.max(0, panelHeight));
@@ -368,10 +376,10 @@ export class SideChatOverlay implements Component, Focusable {
     return text.slice(start, start + maxRows);
   }
 
-  // The panel keeps the terminal's own background; the accent frame alone marks it.
-  private frameLine(line: string, width: number, theme: Theme, borderColor: string): string {
+  // The panel keeps the terminal's own background; the sage frame alone marks it.
+  private frameLine(line: string, width: number, paint: Paint): string {
     const inner = truncateToWidth(line, width, "...", true);
-    return theme.fg(borderColor, "│") + ` ${inner} ` + theme.fg(borderColor, "│");
+    return paint("│") + ` ${inner} ` + paint("│");
   }
 
   private replaceAgentTools(tools: AgentTool[]): void {
