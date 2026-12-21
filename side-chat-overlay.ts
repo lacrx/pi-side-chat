@@ -13,7 +13,7 @@ import {
   type Theme,
 } from "@mariozechner/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
-import { Editor, Key, matchesKey, truncateToWidth, visibleWidth, type Component, type Focusable, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from "@mariozechner/pi-tui";
+import { CURSOR_MARKER, Editor, Key, matchesKey, truncateToWidth, visibleWidth, type Component, type Focusable, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from "@mariozechner/pi-tui";
 import type { FileActivityTracker } from "./file-activity-tracker.ts";
 import { forkSurgery } from "./fork-surgery.ts";
 import { getMaxEditorLines, getMaxMessageLines, getPanelHeight, type DisplayMode } from "./side-chat-layout.ts";
@@ -303,13 +303,13 @@ export class SideChatOverlay implements Component, Focusable {
     const headerLeft = truncateToWidth(left, leftWidth);
     const headerGap = " ".repeat(Math.max(1, innerWidth - visibleWidth(headerLeft) - visibleWidth(status)));
 
-    lines.push(theme.fg(borderColor, "╭" + "─".repeat(width - 2) + "╮"));
+    const divider = this.tint(theme, theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤"));
+    lines.push(this.tint(theme, theme.fg(borderColor, "╭" + "─".repeat(width - 2) + "╮")));
     lines.push(this.frameLine(`${headerLeft}${headerGap}${status}`, innerWidth, theme, borderColor));
-    lines.push(theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤"));
+    lines.push(divider);
 
-    const renderedEditorLines = this.editor.render(innerWidth);
     const panelHeight = getPanelHeight(this.options.tui.terminal.rows, this.displayMode);
-    const editorLines = renderedEditorLines.slice(0, getMaxEditorLines(this.options.tui.terminal.rows, this.displayMode));
+    const editorLines = this.renderEditorText(innerWidth, getMaxEditorLines(this.options.tui.terminal.rows, this.displayMode));
     const maxLines = getMaxMessageLines(
       this.options.tui.terminal.rows,
       this.displayMode,
@@ -320,7 +320,7 @@ export class SideChatOverlay implements Component, Focusable {
     for (const line of msgLines) lines.push(this.frameLine(line, innerWidth, theme, borderColor));
     for (let i = msgLines.length; i < maxLines; i++) lines.push(this.frameLine("", innerWidth, theme, borderColor));
 
-    lines.push(theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤"));
+    lines.push(divider);
     for (const line of editorLines) {
       lines.push(this.frameLine(line, innerWidth, theme, borderColor));
     }
@@ -333,24 +333,39 @@ export class SideChatOverlay implements Component, Focusable {
     const hints = this._focused
       ? `${escHint} · Enter send · ${fullscreenLabel} ${displayHint} · Alt+R refork · Alt+N clear · ${shortcutLabel} → unfocus · ${modeHint}`
       : `${shortcutLabel} → focus side chat · ${fullscreenLabel} ${displayHint}`;
-    lines.push(theme.fg(borderColor, "├" + "─".repeat(width - 2) + "┤"));
+    lines.push(divider);
     lines.push(this.frameLine(theme.fg("dim", hints), innerWidth, theme, borderColor));
-    lines.push(theme.fg(borderColor, "╰" + "─".repeat(width - 2) + "╯"));
+    lines.push(this.tint(theme, theme.fg(borderColor, "╰" + "─".repeat(width - 2) + "╯")));
 
     const rendered = lines.map((l) => visibleWidth(l) > width ? truncateToWidth(l, width) : l);
     return rendered.slice(0, Math.max(0, panelHeight));
   }
 
-  // The tinted inner background sets the panel apart from the transcript above it.
-  private frameLine(line: string, width: number, theme: Theme, borderColor: string): string {
-    const inner = truncateToWidth(line, width, "...", true);
-    return theme.fg(borderColor, "│") + this.tint(theme, ` ${inner} `) + theme.fg(borderColor, "│");
+  // The pi Editor draws its own top and bottom rule; the panel frame already separates it, so
+  // keep only the text rows. When the draft is taller than the room, keep the cursor row in view.
+  private renderEditorText(width: number, maxRows: number): string[] {
+    const rendered = this.editor.render(width);
+    const end = rendered.findIndex((line, index) => index > 0 && /^(\x1b\[[0-9;]*m)*─/.test(line));
+    const text = rendered.slice(1, end === -1 ? rendered.length : end);
+    if (text.length <= maxRows) return text;
+    const cursorRow = Math.max(0, text.findIndex((line) => line.includes(CURSOR_MARKER) || line.includes("\x1b[7m")));
+    const start = Math.min(Math.max(0, cursorRow - maxRows + 1), text.length - maxRows);
+    return text.slice(start, start + maxRows);
   }
 
-  // Hosts whose theme lacks the token, or has no bg(), get an untinted panel instead of a crash.
+  // A neutral tint, the theme's tool-box panel colour, sets the panel apart from the transcript.
+  private frameLine(line: string, width: number, theme: Theme, borderColor: string): string {
+    const inner = truncateToWidth(line, width, "...", true);
+    return this.tint(theme, theme.fg(borderColor, "│") + ` ${inner} ` + theme.fg(borderColor, "│"));
+  }
+
+  // Re-open the background after every reset inside the line, so styled text keeps the tint.
+  // Hosts whose theme lacks the token, or has no getBgAnsi(), get an untinted panel instead of a crash.
   private tint(theme: Theme, text: string): string {
     try {
-      return typeof theme.bg === "function" ? theme.bg("customMessageBg", text) : text;
+      if (typeof theme.getBgAnsi !== "function") return text;
+      const bg = theme.getBgAnsi("toolPendingBg");
+      return bg + text.replace(/\x1b\[(0|49)?m/g, (reset) => reset + bg) + "\x1b[49m";
     } catch {
       return text;
     }

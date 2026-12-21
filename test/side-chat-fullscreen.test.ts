@@ -124,6 +124,21 @@ test("fullscreen toggle preserves live overlay state and consumes its key", () =
   assert.ok(compactLines.every((line) => visibleWidth(line) <= 120));
 });
 
+test("typed text shows in the smallest docked panel, and a long draft keeps the cursor row", () => {
+  const state = createOverlay(30);
+  const privateState = internals(state.overlay);
+
+  for (const ch of "hello") state.overlay.handleInput(ch);
+  const lines = state.overlay.render(80);
+  assert.equal(lines.length, 11);
+  assert.match(lines.join("\n"), /hello/);
+
+  privateState.editor.setText("one\ntwo\nthree\nlast line");
+  const tall = state.overlay.render(80).join("\n");
+  assert.match(tall, /last line/);
+  assert.doesNotMatch(tall, /one/);
+});
+
 test("resize recalculates both display modes without exceeding width", () => {
   const state = createOverlay(24);
 
