@@ -4,15 +4,19 @@ const FIXED_CHROME_LINES = 7;
 const MIN_COMPACT_MESSAGE_LINES = 3;
 // Smallest docked panel that still shows its whole frame: chrome, one editor line, three message lines.
 const MIN_COMPACT_PANEL_ROWS = FIXED_CHROME_LINES + 1 + MIN_COMPACT_MESSAGE_LINES;
+// The docked panel is 13/30 of the terminal (a third plus 30%), and at least 14 rows when they fit.
+const COMPACT_SHARE = 13 / 30;
+const PREFERRED_COMPACT_PANEL_ROWS = 14;
 // Rows pi keeps when the panel is expanded: one transcript row, the widget spacer,
 // a three-row editor and a two-row footer. Measured in a live pi 1.10.0.
 const EXPANDED_RESERVED_ROWS = 7;
 
-/** Total panel height: a third of the terminal docked, or all but pi's input rows expanded. */
+/** Total panel height: 13/30 of the terminal docked, or all but pi's input rows expanded. */
 export function getPanelHeight(terminalRows: number, mode: DisplayMode): number {
-  return mode === "fullscreen"
-    ? Math.max(0, terminalRows - EXPANDED_RESERVED_ROWS)
-    : Math.max(MIN_COMPACT_PANEL_ROWS, Math.floor(terminalRows / 3));
+  if (mode === "fullscreen") return Math.max(0, terminalRows - EXPANDED_RESERVED_ROWS);
+  const preferred = Math.max(PREFERRED_COMPACT_PANEL_ROWS, Math.floor(terminalRows * COMPACT_SHARE));
+  // Never taller than expanded mode, so pi's editor stays visible; never shorter than a whole frame.
+  return Math.max(MIN_COMPACT_PANEL_ROWS, Math.min(preferred, terminalRows - EXPANDED_RESERVED_ROWS));
 }
 
 function minimumMessageLines(mode: DisplayMode): number {
